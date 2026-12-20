@@ -44,11 +44,25 @@ def read_samples(path):
         raise ValueError("CSV contains no samples")
     return samples
 
+def coverage(rows):
+    covered = distance = 0.0
+    excluded = 0
+    for left, right in zip(rows, rows[1:]):
+        dt = right["elapsed_s"] - left["elapsed_s"]
+        if dt > 1:
+            excluded += 1
+            continue
+        covered += dt
+        distance += (left["speed_kph"] + right["speed_kph"]) * 0.5 * dt / 3.6
+    return dict(covered_s=covered, estimated_distance_m=distance, excluded_gaps=excluded,
+                time_mean_speed_kph=distance * 3.6 / covered if covered else None)
+
+
 def summarize(samples):
     groups = defaultdict(list)
     for sample in samples:
         groups[sample["lap"]].append(sample)
-    return [{"lap": lap, "samples": len(rows),
+    return [{"lap": lap, "samples": len(rows), **coverage(rows),
              "sample_span_s": rows[-1]["elapsed_s"] - rows[0]["elapsed_s"],
              "min_speed_kph": min(row["speed_kph"] for row in rows),
              "max_speed_kph": max(row["speed_kph"] for row in rows),

@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 let data = null;
 let requestId = 0;
-const fmt = value => Number(value).toLocaleString(undefined, {maximumFractionDigits: 2});
+const fmt = value => value === null ? "—" : Number(value).toLocaleString(undefined, {maximumFractionDigits: 2});
 function element(tag, text, parent) {
   const node = document.createElement(tag);
   node.textContent = text;
@@ -53,6 +53,39 @@ function chart(target, key, unit, first, second) {
     marker.setAttribute("x2", x);
   };
 }
+// Binary search for the first comparison sample at or after relative time t.
+function matchSpeed(rows, t, interpolate) {
+  if (!rows.length) return null;
+  const relative = i => rows[i].elapsed_s - rows[0].elapsed_s;
+  let lo = 0, hi = rows.length;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (relative(mid) < t) lo = mid + 1;
+    else hi = mid;
+  }
+  for (const i of [lo, lo - 1]) {
+    if (rows[i] && Math.abs(relative(i) - t) < 1e-8)
+      return {speed:rows[i].speed_kph, method:"exact"};
+  }
+  if (!interpolate || !lo || lo === rows.length) return null;
+  const gap = rows[lo].elapsed_s - rows[lo - 1].elapsed_s;
+  if (gap > 1) return null;
+  const start = rows[lo - 1].speed_kph;
+  return {speed:start + (rows[lo].speed_kph - start) * (t - relative(lo - 1)) / gap,
+          method:"estimated"};
+}
+
+function comparisonCSV(first, second, interpolate) {
+  const lines = ["primary_lap,comparison_lap,relative_s,primary_kph,comparison_kph,delta_kph,method"];
+  for (const row of first) {
+    const t = row.elapsed_s - first[0].elapsed_s;
+    const peer = matchSpeed(second, t, interpolate);
+    lines.push([row.lap, second[0].lap, t, row.speed_kph, peer?.speed ?? "",
+                peer ? row.speed_kph - peer.speed : "", peer?.method ?? "missing"].join(","));
+  }
+  return lines.join("\n") + "\n";
+}
+
 function render() {
   if (!data) return;
   const a=Number($("primary").value);
@@ -66,7 +99,9 @@ function render() {
   const first=data.samples.filter(s=>s.lap===a), second=data.samples.filter(s=>s.lap===b);
   const stats=data.laps.find(s=>s.lap===a), other=data.laps.find(s=>s.lap===b);
   $("metrics").replaceChildren();
-  for (const [label,key,unit] of [["MINIMUM SPEED","min_speed_kph","km/h"],["MAXIMUM SPEED","max_speed_kph","km/h"],["SAMPLED MEAN","sample_mean_speed_kph","km/h"],["RECORDED SPAN","sample_span_s","s"]]) {
+  for (const [label,key,unit] of [["MINIMUM SPEED","min_speed_kph","km/h"],["MAXIMUM SPEED","max_speed_kph","km/h"],["SAMPLED MEAN","sample_mean_speed_kph","km/h"],["RECORDED SPAN","sample_span_s","s"],
+      ["COVERED TIME","covered_s","s"],["EXCLUDED GAPS","excluded_gaps",""],
+      ["EST. DISTANCE","estimated_distance_m","m"],["TIME MEAN","time_mean_speed_kph","km/h"]]) {
     const card=element("article","",$("metrics"));card.className="metric";
     element("p",label,card);element("strong",`${fmt(stats[key])} ${unit}`,card);
     element("small",other?`Comparison: ${fmt(other[key])} ${unit}`:"No comparison selected",card);
@@ -82,15 +117,26 @@ function render() {
   const inspect = () => {
     const row = first[Number(cursor.value)];
     const t = row.elapsed_s - first[0].elapsed_s;
-    const peer = second.find(sample => Math.abs((sample.elapsed_s-second[0].elapsed_s)-t)<1e-8);
+    const peer = matchSpeed(second, t, $("matching").value === "linear");
     markers.forEach(move=>move(t));
     const values = [fmt(t)+" s", fmt(row.speed_kph)+" km/h", "Gear "+row.gear,
                     "Throttle "+fmt(row.throttle_pct)+"%", "Brake "+fmt(row.brake_pct)+"%"];
     if (peer) {
-      const delta = row.speed_kph - peer.speed_kph;
-      values.push("vs lap "+b+"  "+(delta>0?"+":"")+fmt(delta)+" km/h");
+      const delta = row.speed_kph - peer.speed;
+      values.push("vs lap "+b+"  "+(delta>0?"+":"")+fmt(delta)+" km/h ("+peer.method+")");
     } else if (b) values.push("No matching timestamp");
     $("reading").textContent = values.join("   ·   ");
+  };
+  $("matching").disabled = $("export").disabled = !b;
+  $("matching").onchange = inspect;
+  $("export").onclick = () => {
+    if (!b) return;
+    const csv = comparisonCSV(first, second, $("matching").value === "linear");
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([csv], {type:"text/csv"}));
+    link.download = "lap-" + a + "-vs-" + b + ".csv";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   };
   cursor.oninput = inspect;
   inspect();

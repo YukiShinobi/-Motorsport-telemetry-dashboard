@@ -88,7 +88,11 @@ struct Lap {
             << R"(,"min_speed_kph":)" << low << R"(,"max_speed_kph":)" << high
             << R"(,"sample_mean_speed_kph":)" << sum / count
             << R"(,"covered_s":)" << covered_s << R"(,"excluded_gaps":)" << gaps
-            << R"(,"estimated_distance_m":)" << distance_m << '}';
+            << R"(,"estimated_distance_m":)" << distance_m
+            << R"(,"time_mean_speed_kph":)";
+        if (covered_s > 0) out << distance_m * 3.6 / covered_s;
+        else out << "null";
+        out << '}';
     }
 };
 

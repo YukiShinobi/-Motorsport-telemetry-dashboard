@@ -23,6 +23,8 @@ def compare(path):
         raise AssertionError("lap count differs")
     for actual, ref in zip(data, expected):
         for key, value in ref.items():
+            if value is None and actual[key] is None:
+                continue
             if not math.isclose(actual[key], value, rel_tol=1e-10, abs_tol=1e-9):
                 raise AssertionError((key, value, actual[key]))
     return data
@@ -50,6 +52,12 @@ class EngineTests(unittest.TestCase):
     def test_variable_speed(self):
         result, = self.run_csv("1,0,0,0,0,0\n1,0.5,36,10,0,2\n1,1.5,72,10,0,3\n")
         self.assertAlmostEqual(result["estimated_distance_m"], 17.5)
+
+    def test_time_mean_on_irregular_grid(self):
+        first, empty = self.run_csv("1,0,0,0,0,0\n1,0.5,36,0,0,2\n1,1.5,72,0,0,3\n2,2,12,0,0,1\n")
+        self.assertAlmostEqual(first["time_mean_speed_kph"], 42)
+        self.assertEqual(first["sample_mean_speed_kph"], 36)
+        self.assertIsNone(empty["time_mean_speed_kph"])
 
     def test_missing_interval(self):
         result, = self.run_csv("1,0,36,10,0,2\n1,1,36,10,0,2\n1,4,36,10,0,2\n1,5,36,10,0,2\n")
