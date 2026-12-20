@@ -1,6 +1,8 @@
 # Motorsport telemetry dashboard
 
-Compare speed, throttle and braking between two recorded laps. Move a single cursor across all three plots to check what the driver inputs were doing at the lowest sampled speed.
+[**Open the interactive demo ↗**](https://yuki-motorsport-lab.vercel.app/) · [Import historical laps](#historical-openf1-exports) · [C++ engine](cpp/) · [Demo source](showcase/)
+
+At 17 seconds, the first lap shows **91.0 km/h** and the second shows **104.4 km/h**. Switch to Brake to see the pedal inputs at that instant. Both laps are synthetic. The public demo plays the bundled data in your browser. Run the Python dashboard locally for private CSV imports and comparison exports.
 
 ![Lap 1 and 2. The largest braking zone is near 17 seconds.](preview.svg)
 
