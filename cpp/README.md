@@ -1,0 +1,48 @@
+# C++ telemetry engine
+
+**How far did the car travel while the sensors were reporting?** A speed reading such as 36 km/h tells you the car was moving at 10 m/s at that instant. If the next reading is three seconds late, assuming constant speed across the whole gap could be misleading.
+
+This standalone C++17 command-line project works with the [dashboard](../) and [replay server](https://github.com/YukiShinobi/Live-telemetry-system) CSV format. It reads each row once, keeps a summary per lap, and emits JSON only after validating the whole file. The browser continues to use Python. This is an AI-assisted student project using synthetic data.
+
+## Build and reproduce
+
+Run these commands in the repository root. The tests require Python 3.10+ and a compiler with C++17 floating-point support in std::from_chars.
+
+```sh
+g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic -Werror cpp/telemetry.cpp -o telemetry
+./telemetry data/session.csv
+python3 cpp/check.py ./telemetry
+python3 cpp/benchmark.py ./telemetry
+```
+
+On Windows with MinGW-w64 use `-o telemetry.exe` and run `.\telemetry.exe data\session.csv`. The Python scripts accept the executable path as their first argument.
+
+## Distance and missing data
+
+For adjacent observations in the same lap up to one second apart, average their speeds, divide by 3.6 to convert km/h to m/s, then multiply by the interval in seconds. This estimates distance assuming speed varies linearly over the interval. A longer gap increases `excluded_gaps` and contributes neither time nor distance. One second is a configurable source-code assumption for this 2 Hz demo. Real sensors require a threshold based on their expected sampling rate.
+
+| Time (s) | Speed (km/h) | Added distance (m) | Reason |
+| ---: | ---: | ---: | --- |
+| 0 | 36 | 0 | First sample |
+| 1 | 36 | 10 | One second observed |
+| 4 | 36 | 0 | Three-second gap excluded |
+| 5 | 36 | 10 | One second observed |
+
+The example spans five seconds but covers two. The estimate is 20 m, with one missing interval. The same behaviour is checked in `test_missing_interval`. Lap boundaries never contribute distance. These totals cannot establish circuit length or tell which driver won.
+
+## Input contract and verification
+
+Use the exact dashboard header and numeric ranges. The reader accepts plain decimal or scientific notation, optional quotes around individual numbers, and LF or CRLF line endings. It targets the canonical single-line numeric export. General CSV features such as multiline values, alternate separators and a byte order mark are outside its scope.
+
+The six shared fields are lap number, sample count, sample span, minimum, maximum and sample mean speed. The checks compare these against Python using relative tolerance 1e-10 and absolute tolerance 1e-9. The three additional fields are covered seconds, excluded gaps and estimated distance in metres. Hand-calculated cases check the distance estimates, including irregular sampling. Invalid input produces an error on stderr and no partial JSON.
+
+## Local benchmark · 20 December 2026
+
+100,000 generated rows, 100 laps, 2,071,852 bytes. Linux x86-64, AMD EPYC 9V74 virtualised environment, GCC 14.2.0 with -O3, CPython 3.12.16. Each program ran once to warm up and seven times for measurement, alternating the order. The timer includes process startup, parsing, analysis and JSON output redirected to the null device. Input creation and parity checks ran outside the timer.
+
+| Command | Seven measured runs (ms) | Median (ms) |
+| --- | --- | ---: |
+| C++ | 12.77, 12.21, 12.81, 12.49, 14.60, 12.51, 14.72 | 12.77 |
+| Python | 453.69, 403.12, 391.18, 405.41, 434.83, 415.18, 394.21 | 405.41 |
+
+These timings compare two implementations on one input. Python uses a general CSV reader and stores all rows for later plotting. C++ uses a narrower numeric parser and retains only per-lap aggregates. The benchmark measures the batch tools, leaving browser rendering and network latency out of scope.

@@ -12,6 +12,10 @@ From a clean checkout run `python -m motorsport.dashboard` with Python 3.10+ and
 2. Select lap 2. Its minimum is **98.9 km/h at 17.5 s**. These are different observations. The cursor only reports a speed difference when the two relative timestamps match within 10⁻⁸ s.
 3. Try importing the CSV from [Live telemetry replay](https://github.com/YukiShinobi/Live-telemetry-system), or use `data/tiny.csv` for a six-point example. A bad upload leaves the previous comparison visible.
 
+## C++ telemetry engine
+
+The [C++17 batch tool](cpp/) reads the same six numeric columns in one pass and estimates distance between closely spaced observations. It flags missing intervals instead of treating them as valid distance. It runs independently from the Python server. The [benchmark and checks](cpp/README.md) compare both command-line programs on the same fixture.
+
 ## Data contract
 
 One car per CSV. Use this exact header, UTF-8, under or equal to 2 MiB.

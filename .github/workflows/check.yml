@@ -20,3 +20,14 @@ jobs:
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8765/ > /dev/null
           CHROME_PATH=/usr/bin/google-chrome node scripts/check_dashboard.cjs
+  cpp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile the batch reader
+        run: g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic -Werror cpp/telemetry.cpp -o /tmp/telemetry
+      - name: Check C++ summaries against Python
+        run: python3 cpp/check.py /tmp/telemetry
+      - name: Report timing without a fixed speed threshold
+        run: python3 cpp/benchmark.py /tmp/telemetry

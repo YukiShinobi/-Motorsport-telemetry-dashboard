@@ -1,0 +1,94 @@
+"""Cross-check the C++ CLI against the dashboard's Python reader from the project root."""
+import json
+import math
+from pathlib import Path
+import random
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from motorsport.telemetry import FIELDS, read_samples, summarize
+
+HEADER = ",".join(FIELDS) + "\n"
+PROGRAM = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / "telemetry"
+
+
+def compare(path):
+    data = json.loads(subprocess.check_output([PROGRAM, path], timeout=20))
+    expected = summarize(read_samples(path))
+    if len(data) != len(expected):
+        raise AssertionError("lap count differs")
+    for actual, ref in zip(data, expected):
+        for key, value in ref.items():
+            if not math.isclose(actual[key], value, rel_tol=1e-10, abs_tol=1e-9):
+                raise AssertionError((key, value, actual[key]))
+    return data
+
+
+class EngineTests(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.path = Path(work.name) / "input.csv"
+
+    def run_csv(self, body):
+        self.path.write_text(HEADER + body)
+        return compare(self.path)
+
+    def test_fixtures(self):
+        for name in ("tiny.csv", "session.csv"):
+            with self.subTest(name=name):
+                compare(ROOT / "data" / name)
+
+    def test_constant_speed(self):
+        result, = self.run_csv("1,0,36,10,0,2\n1,1,36,10,0,2\n")
+        self.assertAlmostEqual(result["estimated_distance_m"], 10.0)
+
+    def test_variable_speed(self):
+        result, = self.run_csv("1,0,0,0,0,0\n1,0.5,36,10,0,2\n1,1.5,72,10,0,3\n")
+        self.assertAlmostEqual(result["estimated_distance_m"], 17.5)
+
+    def test_missing_interval(self):
+        result, = self.run_csv("1,0,36,10,0,2\n1,1,36,10,0,2\n1,4,36,10,0,2\n1,5,36,10,0,2\n")
+        self.assertEqual(result["excluded_gaps"], 1)
+        self.assertEqual(result["covered_s"], 2)
+        self.assertEqual(result["sample_span_s"], 5)
+        self.assertAlmostEqual(result["estimated_distance_m"], 20)
+
+    def test_lap_boundary(self):
+        rows = self.run_csv("1,0,36,10,0,2\n2,0.5,36,10,0,2\n")
+        self.assertEqual([row["estimated_distance_m"] for row in rows], [0, 0])
+
+    def test_generated(self):
+        rng = random.Random(42)
+        body = "".join(f"{i//250+1},{i/4},{rng.random()*315:.6f},10,0,{rng.randrange(9)}\n"
+                       for i in range(2500))
+        self.assertEqual(len(self.run_csv(body)), 10)
+
+    def test_invalid_input_has_no_partial_output(self):
+        good = HEADER + "1,0,10,0,10,1\n2,1,15,30,0,1\n"
+        cases = ["", HEADER, "wrong\n", good + '"2,2,95,10,10,2\n']
+        for row in ["1,2,80,10,10,2", "2,1,80,10,10,2", "2,2,80,10,10,2,9",
+                    "2,2,80,10,10", "2,2,nan,10,10,2", "2,2,inf,10,10,2",
+                    "2,2,80,-10,10,2", "2,2,80,10,101,2", "2,2,80,10,10,8.5",
+                    "2,2,80km,10,10,2", "2,2,-1,10,10,2", "2,2,2001,10,10,2",
+                    "2,2,10,10,10,", "2.1,2,80,10,10,2", "2,2,80,10,10,9"]:
+            cases.append(good + row + "\n")
+        for content in cases:
+            with self.subTest(content=content):
+                self.path.write_text(content)
+                proc = subprocess.run([PROGRAM, self.path], capture_output=True, timeout=5)
+                self.assertEqual(proc.returncode, 1)
+                self.assertEqual(proc.stdout, b"")
+                self.assertIn(b"Line", proc.stderr)
+
+    def test_numeric_quotes_crlf(self):
+        self.path.write_bytes((HEADER + '1,0,"36",10,0,1\n').replace("\n", "\r\n").encode())
+        self.assertEqual(compare(self.path)[0]["min_speed_kph"], 36)
+
+
+if __name__ == "__main__":
+    unittest.main(argv=[sys.argv[0]])
