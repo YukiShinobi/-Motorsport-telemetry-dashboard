@@ -39,7 +39,7 @@ function chart(target, key, unit, first, second) {
     rows.forEach((row,i) => {
       if (i % stride && i !== rows.length-1) return;
       const dot = add("circle", {cx:60+(row.elapsed_s-rows[0].elapsed_s)/maxX*620,
-        cy:200-row[key]/maxY*180,r:index?3:4,fill:index?"#73b7ff":"#b3ff62",opacity:.85});
+        cy:200-row[key]/maxY*180,r:index?3:4,fill:index?"#ffdfcb":"#ff5578",opacity:.85});
       const title=document.createElementNS(ns,"title");
       title.textContent=`Lap ${row.lap}; session ${fmt(row.elapsed_s)} s; ${fmt(row[key])} ${unit}`;
       dot.append(title);
