@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 (async () => {
  const browser = await chromium.launch({headless:true, ...(process.env.CHROME_PATH ? {executablePath:process.env.CHROME_PATH}:{}), args:['--no-sandbox']});
  try {
+  await require("./check_showcase.cjs")(browser);
   const page=await browser.newPage({viewport:{width:1440,height:1000}});
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.goto('http://127.0.0.1:8765');
@@ -28,6 +29,20 @@ const assert = require('node:assert/strict');
   await page.waitForFunction(()=>document.querySelector('#source').textContent.includes('UPLOADED'));
   assert.match(await page.locator('#table-caption').textContent(), /Lap 5/);
   assert.match(await page.locator('#metrics').textContent(), /0 km\/h/);
+  assert.equal(await page.isDisabled('#export'),true);
+  const irregular = 'lap,elapsed_s,speed_kph,throttle_pct,brake_pct,gear\n' +
+    '1,0,90,20,0,3\n1,0.5,50,10,0,2\n1,2,75,10,0,3\n1,5,80,10,0,3\n' +
+    '2,10,20,10,0,1\n2,11,60,10,0,2\n2,13,70,20,0,2\n';
+  await page.locator('#file').setInputFiles({name:'grid.csv',mimeType:'text/csv',buffer:Buffer.from(irregular)});
+  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('7 samples'));
+  assert.match(await page.textContent('#metrics'),/TIME MEAN70 km\/h/);
+  assert.match(await page.textContent('#reading'),/No matching/);
+  await page.selectOption('#matching','linear');
+  assert.match(await page.textContent('#reading'),/\+10 km\/h \(estimated\)/);
+  const [download] = await Promise.all([page.waitForEvent('download'),page.click('#export')]);
+  const csv = require('node:fs').readFileSync(await download.path(),'utf8');
+  assert.deepEqual(csv.trim().split('\n').slice(1), ['1,2,0,90,20,70,exact',
+    '1,2,0.5,50,40,10,estimated','1,2,2,75,,,missing','1,2,5,80,,,missing']);
   await page.click('#reset');
   await page.waitForFunction(()=>document.querySelector('#source').textContent.includes('SYNTHETIC'));
   if(process.env.SCREENSHOT_DIR) await page.screenshot({path:process.env.SCREENSHOT_DIR+'/dashboard-desktop.png',fullPage:true});

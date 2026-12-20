@@ -31,6 +31,15 @@ class TelemetryTests(unittest.TestCase):
         self.assertEqual(result['min_speed_kph'], 42)
         self.assertEqual(result['max_speed_kph'], 42)
 
+    def test_coverage_ignores_gaps_and_new_laps(self):
+        a, b = summarize(self.read("1,0,0,0,0,0\n1,0.5,36,0,0,1\n1,1.5,72,0,0,2\n"
+                                   "1,3,140,0,0,4\n2,3.1,90,0,0,3\n"))
+        self.assertEqual(a["excluded_gaps"], 1)
+        self.assertAlmostEqual(a["estimated_distance_m"], 17.5)
+        self.assertAlmostEqual(a["covered_s"], 1.5)
+        self.assertAlmostEqual(a["time_mean_speed_kph"], 42)
+        self.assertIsNone(b["time_mean_speed_kph"])
+
     def test_invalid_values(self):
         for row in ['1,0,nan,50,0,3', '1,0,inf,50,0,3', '1,0,-1,50,0,3',
                     '1,0,100,101,0,3', '1,0,100,50,-1,3', '1,0,100,50,0,9',

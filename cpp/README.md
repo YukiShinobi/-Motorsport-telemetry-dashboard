@@ -34,9 +34,9 @@ The example spans five seconds but covers two. The estimate is 20 m, with one mi
 
 Use the exact dashboard header and numeric ranges. The reader accepts plain decimal or scientific notation, optional quotes around individual numbers, and LF or CRLF line endings. It targets the canonical single-line numeric export. General CSV features such as multiline values, alternate separators and a byte order mark are outside its scope.
 
-The six shared fields are lap number, sample count, sample span, minimum, maximum and sample mean speed. The checks compare these against Python using relative tolerance 1e-10 and absolute tolerance 1e-9. The three additional fields are covered seconds, excluded gaps and estimated distance in metres. Hand-calculated cases check the distance estimates, including irregular sampling. Invalid input produces an error on stderr and no partial JSON.
+Both readers report ten shared fields. The first six are lap number, sample count, sample span, minimum, maximum and sample mean speed. The checks compare these against Python using relative tolerance 1e-10 and absolute tolerance 1e-9. The remaining fields are covered seconds, excluded gaps, estimated distance in metres and time-weighted speed in km/h. The last divides integrated distance by covered time and converts back to km/h. A lap with no covered interval returns null for that mean. Hand-calculated cases check the distance estimates, including irregular sampling. Invalid input produces an error on stderr and no partial JSON.
 
-## Local benchmark · 20 December 2026
+## Historical benchmark before the coverage update · 20 December 2026
 
 100,000 generated rows, 100 laps, 2,071,852 bytes. Linux x86-64, AMD EPYC 9V74 virtualised environment, GCC 14.2.0 with -O3, CPython 3.12.16. Each program ran once to warm up and seven times for measurement, alternating the order. The timer includes process startup, parsing, analysis and JSON output redirected to the null device. Input creation and parity checks ran outside the timer.
 

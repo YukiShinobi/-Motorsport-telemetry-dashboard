@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0d090c">
+  <title>Lap comparison · Yuki Motorsport Lab</title>
+  <meta name="description" content="Replay two simulated laps, inspect a braking zone and test a pit call in a 12-lap race.">
+  <link rel="stylesheet" href="./rose.css">
+  <script src="./lab.js" defer></script>
+</head>
+<body>
+<header><nav>
+  <a class="brand" href="#top"><i></i>YUKI <span>MOTORSPORT LAB</span></a>
+  <a href="#strategy">Strategy</a><a href="#code">Source ↗</a>
+</nav></header>
+<main id="top">
+  <div class="lead">
+    <div><p class="kicker"><b></b> Synthetic session &nbsp; / &nbsp; 02 laps</p>
+      <h1>Lap comparison<span>.</span></h1>
+      <p>Drag the cursor through a braking zone or replay the lap at ten times speed.</p></div>
+    <div class="key"><span><i></i>Lap 01</span><span><i></i>Lap 02</span></div>
+  </div>
+  <p id="error" role="alert" hidden>Session unavailable. Reload to try again.</p>
+  <section class="console" aria-label="Synthetic lap replay">
+    <div class="plot">
+      <div class="bar">
+        <div class="tabs" aria-label="Chart channel" role="group">
+          <button data-channel="speed_kph" aria-pressed="true">Speed</button>
+          <button data-channel="throttle_pct" aria-pressed="false">Throttle</button>
+          <button data-channel="brake_pct" aria-pressed="false">Brake</button>
+        </div>
+        <small id="unit">KM/H</small>
+      </div>
+      <svg id="chart" viewBox="0 0 800 300" role="img" aria-label="Two simulated speed traces over 60 seconds">
+        <defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#fb2959" stop-opacity=".28"/><stop offset="1" stop-color="#fb2959" stop-opacity="0"/></linearGradient></defs>
+        <g id="grid"></g>
+        <path id="area" fill="url(#fade)"/>
+        <path id="line2" stroke="#ffdfcb" stroke-dasharray="6 5"/>
+        <path id="line1" stroke="#ff385f"/>
+        <line id="marker" y1="12" y2="257" stroke="#f7ebef"/>
+        <circle id="dot2" r="5" fill="#ffdfcb"/><circle id="dot1" r="6" fill="#ff385f"/>
+      </svg>
+      <div class="scrub"><button id="play" disabled>▶ Play</button>
+        <input disabled type="range" min="0" max="120" step="1" value="34" id="cursor" aria-label="Lap sample">
+        <output id="clock" for="cursor">17.0 s</output>
+      </div>
+    </div>
+    <aside>
+      <div class="bar"><small>Speed delta</small><small>01 − 02</small></div>
+      <div class="delta"><strong id="delta">—</strong> km/h</div>
+      <table><thead><tr><th>Channel</th><th>Lap 01</th><th>Lap 02</th></tr></thead>
+      <tbody id="values"></tbody></table>
+      <button id="focus" disabled>Find slowest point on lap 01 ↗</button>
+    </aside>
+  </section>
+  <p class="note">Each lap starts at its first sample. A negative delta means lap 01 is slower at that instant. These samples cannot establish a lap winner.</p>
+  <section id="strategy">
+    <p class="kicker">Strategy simulator &nbsp; / &nbsp; 12 laps</p>
+    <div class="bar conditions">
+      <h2>When would you pit?</h2>
+      <div><label><input type="checkbox" id="wet" checked> Rain from lap 6</label>
+      <label><input type="checkbox" id="sc" checked> Safety car on 4–5</label></div>
+    </div>
+    <div class="plan">
+      <div><small>Recommended stop</small><h3 id="stop">—</h3></div>
+      <div class="timeline"><div id="stints"></div><p id="reason"></p></div>
+    </div>
+    <p class="note">Four precomputed scenarios from the Python simulator. Soft start, fresh sets at stops, pit windows on laps 3–6 and 8–10. Forecasts are treated as certain. All times are modelled.</p>
+  </section>
+  <footer id="code"><small>Explore the code</small>
+    <a href="https://github.com/YukiShinobi/-Motorsport-telemetry-dashboard">Telemetry + C++ ↗</a>
+    <a href="https://github.com/YukiShinobi/Live-telemetry-system">Replay ↗</a>
+    <a href="https://github.com/YukiShinobi/Race-data-API-and-database">Lap API ↗</a>
+    <a href="https://github.com/YukiShinobi/Race-strategy-simulator">Strategy ↗</a>
+  </footer>
+  <p class="note">Independent student portfolio. Synthetic data only. No team affiliation. This browser demo uses local playback and precomputed results.</p>
+</main>
+</body></html>
