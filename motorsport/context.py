@@ -1,7 +1,7 @@
 """Local lap diagnostics. Raw inputs never leave the conversion process."""
 from bisect import bisect_right
 from collections import defaultdict
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from statistics import median
 
 from .telemetry import coverage
@@ -64,14 +64,45 @@ def weather_index(rows, session, timestamp):
     return lookup
 
 
+def ms(seconds):
+    if seconds is None:
+        return None
+    if type(seconds) not in (int, float) or not 0 <= seconds <= 86400:
+        raise ValueError("expected seconds within one day")
+    return int((Decimal(str(seconds)) * 1000).to_integral_value(rounding=ROUND_HALF_UP))
+
+
+def pit_index(rows, timestamp):
+    visits = {}
+    for row in rows:
+        lap = row.get("lap_number")
+        if type(lap) is not int or not 1 <= lap <= 1_000_000 or lap in visits:
+            raise ValueError("invalid or ambiguous pit lap")
+        lane = ms(row.get("lane_duration"))
+        legacy = ms(row.get("pit_duration"))
+        stationary = ms(row.get("stop_duration"))
+        if lane is None:
+            lane = legacy
+        elif legacy is not None and lane != legacy:
+            raise ValueError("conflicting pit lane durations")
+        if lane == 0 or (stationary is not None and lane is not None and stationary > lane):
+            raise ValueError("invalid pit durations")
+        date = timestamp(row["date"]).isoformat() if row.get("date") is not None else None
+        visits[lap] = dict(lane_ms=lane, stationary_ms=stationary, observed_utc=date)
+    return visits
+
+
 def sectors(row):
     parts = [row.get(f"duration_sector_{n}") for n in range(1, 4)]
     if any(v is not None and (type(v) not in (int, float) or not 0 < v <= 86400) for v in parts):
         raise ValueError("sector durations must be positive seconds or null")
+    splits = [ms(v) for v in parts]
+    if 0 in splits:
+        raise ValueError("sector below millisecond resolution")
     if None in parts or row.get("lap_duration") is None:
-        return dict(status="incomplete", residual_ms=None)
+        return dict(status="incomplete", residual_ms=None, times_ms=splits)
     diff = (sum(Decimal(str(v)) for v in parts) - Decimal(str(row["lap_duration"]))) * 1000
-    return dict(status="match" if abs(diff) <= 2 else "mismatch", residual_ms=float(diff))
+    return dict(status="match" if abs(diff) <= 2 else "mismatch", residual_ms=float(diff), times_ms=splits)
 
 
 def trace_report(samples, start_s, duration):
@@ -85,7 +116,7 @@ def trace_report(samples, start_s, duration):
                 internal_gaps_s=max(0, span - covered))
 
 
-def review(rows, times, boundaries, tyres, weather, samples):
+def review(rows, times, boundaries, tyres, weather, samples, visits=None):
     starts = {lap: dt for dt, lap, _ in boundaries}
     timings = {t["lapNumber"]: t["lapTimeMs"] for t in times}
     traces = defaultdict(list)
@@ -103,6 +134,8 @@ def review(rows, times, boundaries, tyres, weather, samples):
         check = sectors(row)
         item = dict(lap=lap, time_ms=timings.get(lap), pit_out=pit, sectors=check,
                     tyre=tyre, weather=observation)
+        if visits is not None:
+            item["pit_visit"] = visits.get(lap)
         if samples is not None:
             offset = (start - boundaries[0][0]).total_seconds() if start else None
             item["trace"] = trace_report(traces[lap], offset, row.get("lap_duration"))
@@ -110,6 +143,7 @@ def review(rows, times, boundaries, tyres, weather, samples):
             compound = tyre and tyre["compound"]
             rain = observation and observation["rainfall"]
             reasons = [label for label, exclude in (
+                ("pit_visit", visits is not None and lap in visits),
                 ("untimed", lap not in timings), ("pit_out", pit is True),
                 ("unknown_pit_status", pit is None), ("sectors", check["status"] != "match"),
                 ("unknown_compound", compound in (None, "UNKNOWN")),
@@ -120,4 +154,7 @@ def review(rows, times, boundaries, tyres, weather, samples):
         laps.append(item)
     pace = [dict(compound=c, rainfall=r, laps=[n for n, _ in group],
                  median_ms=median(t for _, t in group)) for (c, r), group in sorted(groups.items())]
-    return dict(laps=laps, pace=pace)
+    result = dict(laps=laps, pace=pace)
+    if visits is not None:
+        result["unmatched_pit_laps"] = sorted(visits.keys() - {item["lap"] for item in laps})
+    return result

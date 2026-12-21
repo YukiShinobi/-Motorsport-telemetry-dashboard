@@ -151,6 +151,8 @@ function render() {
       ["COVERED TIME","covered_s","s"],["EXCLUDED GAPS","excluded_gaps",""],
       ["EST. DISTANCE","estimated_distance_m","m"],["TIME MEAN","time_mean_speed_kph","km/h"],
       ["LONGEST RUN","longest_run_s","s"],["BRAKING","braking_s","s"],
+      ["BRAKING DISTANCE","braking_distance_m","m"],
+      ["MIN ACCELERATION","min_accel_mps2","m/s²"],["MAX ACCELERATION","max_accel_mps2","m/s²"],
       ["COASTING","coasting_s","s"],["FULL THROTTLE","full_throttle_s","s"]]) {
     const card=element("article","",$("metrics"));card.className="metric";
     element("p",label,card);element("strong",`${fmt(stats[key])} ${unit}`,card);

@@ -12,6 +12,8 @@ const assert = require('node:assert/strict');
   assert.match(await page.locator('#status').textContent(), /242 samples/);
   assert.equal(await page.locator('svg').count(),3);
   assert.match(await page.locator('#metrics').textContent(),/91 km\/h/);
+  assert.match(await page.textContent('#metrics'), /MIN ACCELERATION-17 m\/s²/);
+  assert.match(await page.textContent('#metrics'), /BRAKING DISTANCE1,?415.14 m/);
   assert.match(await page.textContent('#reading'), /17 s/);
   assert.match(await page.textContent("#matches"), /121 exact · 0 estimated · 0 missing/);
   assert.match(await page.textContent("#reading"), /% on lap 2/);

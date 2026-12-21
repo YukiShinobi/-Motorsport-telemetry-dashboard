@@ -84,7 +84,7 @@ Read **review.json** before comparing laps. Verification checks the exact bytes 
 | `trace` | With car data, separates covered seconds, internal gaps over 1 s and margins to reported boundaries. A lap without samples has unknown margins. A clipped lap can have a large trailing margin. |
 | `pace` | With both context files, median reported time in ms and contributing laps per compound and rain flag. See each lap's `pace_exclusions` for unknowns, out laps and timing issues. |
 
-The 120 s and 2 ms limits are analysis assumptions. The group comparison requires a known compound and rainfall, an explicit false pit-out flag and matching sectors. It still includes potential in laps, traffic and neutralisations. Changing track conditions and tyre age can affect the median. The API batch retains **all** timed laps.
+The 120 s and 2 ms limits are analysis assumptions. The group comparison requires a known compound and rainfall, an explicit false pit-out flag and matching sectors. Unless filtered by pit data, it can still include in laps. Traffic and neutralisations remain unadjusted. Changing track conditions and tyre age can affect the median. The API batch retains **all** timed laps.
 
 ## Inspect driver inputs
 
@@ -93,3 +93,28 @@ Select **Braking runs** to jump to the first positive brake reading in each run.
 The comparison reports exact, estimated and missing sample counts. In estimation mode the time-weighted speed difference uses only intervals where both traces have support. Each speed curve is linear between samples at most one second apart. The calculation splits at every timestamp on either trace and weights by shared seconds. A blank interval contributes nothing. This compares speeds at equal relative time, without assuming equal track position.
 
 The summary cards and gear transitions above the table use the same rules as the [C++ engine](cpp/README.md#driver-inputs-and-continuity).
+
+## Compare at estimated distances
+
+Run `python -m motorsport.distance data/session.csv 1 2 --step 500`. On the demo, lap 2 reaches 500 m about 0.102 s earlier than lap 1. Negative deltas mean the candidate reaches that mark earlier. The dashboard also shows [braking distance and signed acceleration estimates](cpp/README.md#motion-estimates).
+
+Use this only when both recordings start at comparable positions. The first sample of each lap defines zero. Within a sample interval speed varies linearly. The tool integrates that speed and solves for the first crossing time at each mark. It stops at the first gap over one second on either trace. The limits give the final supported session timestamps. Choose a spacing of 10–10,000 m and up to 10,000 shared marks. No shared marks gives an empty list. The result measures estimated travel along each path, without GPS alignment or official lap timing.
+
+## Compare historical drivers
+
+For each driver in the same session, convert permitted local exports with stints and weather. Optionally add a [pit export](https://openf1.org/docs/#pit) for that driver. For example, using matching local files for session 9161 and driver 63, run
+
+    python -m motorsport.openf1 local-data/laps.json 9161 63 local-data/car63 --stints local-data/stints.json --weather local-data/weather.json --pit local-data/pit.json
+    python -m motorsport.verify local-data/car63 --laps local-data/laps.json --stints local-data/stints.json --weather local-data/weather.json --pit local-data/pit.json
+
+Supplying raw inputs checks the full set of original file hashes as well as converted outputs. Include `--car-data` in verification if the conversion used `--car`. Even changes in whitespace affect hashes. The manifest must be trusted.
+
+The review records pit lane time separately from stationary time in ms, accepting the older `pit_duration` alias for `lane_duration`. Neither measures race time lost. Missing durations stay null. Duplicate visits on one lap are ambiguous and rejected. Exported pit laps are excluded from pace summaries and kept in batch.json. Visits outside the lap data appear in `unmatched_pit_laps`. An empty pit array describes no reported visits. Without a complete export some pit laps may remain.
+
+Repeat the conversion with another driver's matching files in a different directory, then run
+
+    python -m motorsport.compare local-data/car63 local-data/other-driver
+
+Both folders must use this version's sector report. The command verifies both outputs first. It compares equal lap numbers passing the pace filters with matching compound and rainfall. Negative values favour the second driver. The residual is the lap delta minus the three rounded sector deltas. The median uses eligible pairs only and is null with no matches. Exclusions explain skipped laps.
+
+Each driver's composite adds the quickest eligible sectors within a compound and rain group, even from separate laps. The report lists contributing lap numbers and the fastest actual time in that group. The composite is hypothetical. Tyre age, traffic, neutralisations and track evolution can still differ. Keep all review data private.

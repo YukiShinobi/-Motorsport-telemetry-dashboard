@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .context import review, stint_index, weather_index
+from .context import pit_index, review, stint_index, weather_index
 from .telemetry import FIELDS, read_samples
 
 
@@ -29,9 +29,9 @@ def positive_id(value):
     return value
 
 
-def records(raw, session, driver):
+def records(raw, session, driver, *, allow_empty=False):
     rows = json.loads(raw)
-    if not isinstance(rows, list) or not rows:
+    if not isinstance(rows, list) or (not allow_empty and not rows):
         raise ValueError("expected a non-empty JSON array")
     for row in rows:
         if (not isinstance(row, dict) or positive_id(row.get("session_key")) != session
@@ -112,7 +112,7 @@ def telemetry(rows, boundaries, *, include_samples=False):
     return (data, counts, samples) if include_samples else (data, counts)
 
 
-def convert(laps, session, driver, output, car=None, *, stints=None, weather=None):
+def convert(laps, session, driver, output, car=None, *, stints=None, weather=None, pit=None):
     positive_id(session)
     positive_id(driver)
     raw = Path(laps).read_bytes()
@@ -136,7 +136,10 @@ def convert(laps, session, driver, output, car=None, *, stints=None, weather=Non
         manifest["base_queries"].append("https://api.openf1.org/v1/" + name + params)
         return raw
 
-    tyres = conditions = samples = None
+    tyres = conditions = samples = visits = None
+    if pit is not None:
+        pit_raw = read_export("pit", pit, query)
+        visits = pit_index(records(pit_raw, session, driver, allow_empty=True), timestamp)
     if stints is not None:
         tyres = stint_index(records(read_export("stints", stints, query), session, driver))
     if weather is not None:
@@ -150,7 +153,7 @@ def convert(laps, session, driver, output, car=None, *, stints=None, weather=Non
         manifest.update(samples=counts, elapsed_zero_utc=boundaries[0][0].isoformat(),
                         units="s, km/h, throttle %, brake switch 0/100, gear",
                         alignment="Approximate start inclusive, duration or next start exclusive.")
-    report = review(rows, times, boundaries, tyres, conditions, samples)
+    report = review(rows, times, boundaries, tyres, conditions, samples, visits)
 
     def encode(value):
         return (json.dumps(value, indent=2, allow_nan=False) + "\n").encode()
@@ -175,6 +178,7 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--car", type=Path)
     parser.add_argument("--stints", type=Path, help="single-driver historical stints JSON")
+    parser.add_argument("--pit", type=Path, help="single-driver historical pit visits JSON")
     parser.add_argument("--weather", type=Path, help="session weather JSON")
     args = parser.parse_args()
     try:
