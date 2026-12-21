@@ -113,3 +113,83 @@ class ContextTests(unittest.TestCase):
         path.unlink()
         with self.assertRaises(FileNotFoundError):
             verify(self.output)
+
+    def test_pit_visits_and_missing_stationary_time(self):
+        visits = [dict(IDS, lap_number=1, lane_duration=22.1005, stop_duration=2.3),
+                  dict(IDS, lap_number=2, pit_duration=21), dict(IDS, lap_number=12)]
+        result = self.convert([lap(1), lap(2), lap(3)], pit=visits, weather=[WEATHER], stints=[STINT])
+        first, second, third = result["laps"]
+        self.assertEqual(first["pit_visit"], dict(lane_ms=22101, stationary_ms=2300, observed_utc=None))
+        self.assertEqual(second["pit_visit"]["lane_ms"], 21000)
+        self.assertIsNone(second["pit_visit"]["stationary_ms"])
+        self.assertIsNone(third["pit_visit"])
+        self.assertEqual(result["pace"][0]["laps"], [3])
+        self.assertEqual(result["unmatched_pit_laps"], [12])
+        self.assertIn("pit", self.manifest["input_sha256"])
+        self.assertEqual(len(json.loads((self.output / "batch.json").read_text())["laps"]), 3)
+
+    def test_pit_unit_and_identity_checks(self):
+        visit = dict(IDS, lap_number=1, lane_duration=20)
+        for changes in ({"driver_number":1}, {"lane_duration":-1}, {"stop_duration":21},
+                        {"pit_duration":19}, {"stop_duration":False}, {"date":"bad"}):
+            with self.assertRaises(ValueError):
+                self.convert([lap(1)], pit=[visit | changes])
+        with self.assertRaises(ValueError):
+            self.convert([lap(1)], pit=[visit, visit])
+        self.assertIsNone(self.convert([lap(1)], pit=[])["laps"][0]["pit_visit"])
+
+    def test_raw_check_requires_every_input(self):
+        self.convert([lap(1)], pit=[], car=[car(2)])
+        inputs = dict(laps=self.root/"laps", pit=self.root/"pit", car_data=self.root/"car")
+        self.assertIn("session.csv", verify(self.output, inputs=inputs))
+        with self.assertRaisesRegex(ValueError, "exactly"):
+            verify(self.output, inputs={"laps":inputs["laps"]})
+        inputs["pit"].write_text("[ ]")
+        with self.assertRaisesRegex(ValueError, "raw pit"):
+            verify(self.output, inputs=inputs)
+
+
+class ComparisonTests(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def folder(self, driver, rows, session=1, compound="SOFT"):
+        folder = self.root / f"{session}-{driver}"
+        def save(name, data):
+            path = self.root / name
+            path.write_text(json.dumps(data))
+            return path
+        ids = dict(session_key=session, driver_number=driver)
+        convert(save("laps", [row | ids for row in rows]), session, driver, folder,
+                stints=save("tyres", [dict(STINT, compound=compound) | ids]),
+                weather=save("weather", [dict(WEATHER, session_key=session)]))
+        return folder
+
+    def test_paired_sector_times_and_composite_provenance(self):
+        from motorsport.compare import compare
+        a = self.folder(7, [lap(1), lap(2), lap(3, is_pit_out_lap=True)])
+        b = self.folder(8, [lap(1, duration_sector_1=19, lap_duration=59),
+                            lap(2, duration_sector_3=19.5, lap_duration=59.501)])
+        result = compare(a, b)
+        first, second = result["pairs"]
+        self.assertEqual(first["sector_delta_ms"], [-1000, 0, 0])
+        self.assertEqual(second["residual_ms"], 1)
+        self.assertEqual(result["median_delta_ms"], -749.5)
+        self.assertEqual(result["excluded"][0]["reasons"], dict(baseline=["pit_out"], candidate=["missing"]))
+        ideal, = result["composites"]["openf1-1-8"]
+        self.assertEqual((ideal["best_ms"], ideal["composite_ms"]), (59000, 58500))
+        self.assertEqual([s["lap"] for s in ideal["sectors"]], [1,1,2])
+
+    def test_mismatched_conditions_sources_and_sessions(self):
+        from motorsport.compare import compare
+        a = self.folder(7, [lap(1)])
+        b = self.folder(8, [lap(1)], compound="HARD")
+        self.assertIsNone(compare(a,b)["median_delta_ms"])
+        for other in (a, self.folder(8, [lap(1)], session=2)):
+            with self.assertRaises(ValueError):
+                compare(a,other)
+        (b/"review.json").write_text("{}")
+        with self.assertRaisesRegex(ValueError, "review.json"):
+            compare(a,b)

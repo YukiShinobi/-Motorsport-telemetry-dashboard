@@ -47,7 +47,8 @@ def read_samples(path):
     return samples
 
 def coverage(rows):
-    covered = distance = 0.0
+    covered = distance = braking_distance = 0.0
+    low = high = None
     excluded = up = down = 0
     brake = coast = full = run = longest = 0.0
     for left, right in zip(rows, rows[1:]):
@@ -59,9 +60,17 @@ def coverage(rows):
         covered += dt
         run += dt
         longest = max(longest, run)
+        metres = (left["speed_kph"] + right["speed_kph"]) * 0.5 * dt / 3.6
+        distance += metres
+        # Avoid amplifying timestamp noise in nearly simultaneous readings.
+        if dt >= 0.01:
+            accel = (right["speed_kph"] - left["speed_kph"]) / 3.6 / dt
+            low = accel if low is None else min(low, accel)
+            high = accel if high is None else max(high, accel)
         # Hold discrete pedal state until the next closely spaced observation.
         if left["brake_pct"] > 0:
             brake += dt
+            braking_distance += metres
         elif left["throttle_pct"] == 0:
             coast += dt
         elif left["throttle_pct"] == 100:
@@ -69,8 +78,8 @@ def coverage(rows):
         if min(left["gear"], right["gear"]) > 0:
             up += right["gear"] > left["gear"]
             down += right["gear"] < left["gear"]
-        distance += (left["speed_kph"] + right["speed_kph"]) * 0.5 * dt / 3.6
     return dict(covered_s=covered, estimated_distance_m=distance, excluded_gaps=excluded,
+                braking_distance_m=braking_distance, min_accel_mps2=low, max_accel_mps2=high,
                 longest_run_s=longest, braking_s=brake, coasting_s=coast, full_throttle_s=full,
                 up_transitions=up, down_transitions=down,
                 time_mean_speed_kph=distance * 3.6 / covered if covered else None)

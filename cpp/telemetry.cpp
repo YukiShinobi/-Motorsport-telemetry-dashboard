@@ -62,6 +62,8 @@ struct Lap {
     double first, last, low, high;
     double sum = 0, distance_m = 0, covered_s = 0;
 
+    double braking_distance = 0, min_accel = 0, max_accel = 0;
+    bool have_accel = false;
     Sample previous{};
     double run = 0, longest = 0, braking = 0, coasting = 0, full = 0;
     std::uint64_t up = 0, down = 0;
@@ -76,14 +78,24 @@ struct Lap {
                 covered_s += dt;
                 run += dt;
                 longest = std::max(longest, run);
-                if (previous.brake > 0) braking += dt;
+                const double metres = (previous.speed + s.speed) * 0.5 * dt / 3.6;
+                distance_m += metres;
+                if (dt >= 0.01) {
+                    const double accel = (s.speed - previous.speed) / 3.6 / dt;
+                    min_accel = have_accel ? std::min(min_accel, accel) : accel;
+                    max_accel = have_accel ? std::max(max_accel, accel) : accel;
+                    have_accel = true;
+                }
+                if (previous.brake > 0) {
+                    braking += dt;
+                    braking_distance += metres;
+                }
                 else if (previous.throttle == 0) coasting += dt;
                 else if (previous.throttle == 100) full += dt;
                 if (previous.gear && s.gear) {
                     up += s.gear > previous.gear;
                     down += s.gear < previous.gear;
                 }
-                distance_m += (previous.speed + s.speed) * 0.5 * dt / 3.6;
             } else {
                 run = 0;
                 ++gaps;
@@ -104,7 +116,14 @@ struct Lap {
             << R"(,"sample_mean_speed_kph":)" << sum / count
             << R"(,"covered_s":)" << covered_s << R"(,"excluded_gaps":)" << gaps
             << R"(,"estimated_distance_m":)" << distance_m
-            << R"(,"longest_run_s":)" << longest
+            << R"(,"braking_distance_m":)" << braking_distance
+            << R"(,"min_accel_mps2":)";
+        if (have_accel) out << min_accel;
+        else out << "null";
+        out << R"(,"max_accel_mps2":)";
+        if (have_accel) out << max_accel;
+        else out << "null";
+        out << R"(,"longest_run_s":)" << longest
             << R"(,"braking_s":)" << braking << R"(,"coasting_s":)" << coasting
             << R"(,"full_throttle_s":)" << full
             << R"(,"up_transitions":)" << up << R"(,"down_transitions":)" << down

@@ -95,6 +95,19 @@ class EngineTests(unittest.TestCase):
                 read_samples(self.path)
             self.assertNotEqual(subprocess.run([PROGRAM, self.path], capture_output=True).returncode, 0)
 
+    def test_brake_distance_uses_left_state_only_on_covered_intervals(self):
+        a, b = self.run_csv("1,0,72,0,10,2\n1,.5,36,0,0,2\n1,1,36,0,100,2\n"
+                            "1,3,0,0,100,1\n2,3.5,72,0,0,2\n")
+        self.assertAlmostEqual(a["braking_distance_m"], 7.5)
+        self.assertEqual(b["braking_distance_m"], 0)
+
+    def test_signed_acceleration_range_skips_tiny_intervals_and_gaps(self):
+        a, b = self.run_csv("1,0,36,0,0,2\n1,.5,54,0,0,2\n1,1.5,36,0,0,2\n"
+                            "1,4,200,0,0,2\n2,5,18,0,0,2\n2,5.001,90,0,0,2\n")
+        self.assertEqual((a["min_accel_mps2"], a["max_accel_mps2"]), (-5, 10))
+        self.assertIsNone(b["min_accel_mps2"])
+        self.assertIsNone(b["max_accel_mps2"])
+
     def test_generated(self):
         rng = random.Random(42)
         body = "".join(f"{i//250+1},{i/4},{rng.random()*315:.6f},10,0,{rng.randrange(9)}\n"

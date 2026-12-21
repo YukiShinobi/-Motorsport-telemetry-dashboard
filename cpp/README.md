@@ -54,3 +54,9 @@ Both tools accept a UTF-8 byte order mark. Use ASCII decimal digits without unde
 - `longest_run_s` is the longest continuous duration within the lap. A gap over one second breaks the run.
 - `braking_s`, `coasting_s` and `full_throttle_s` hold the earlier reading over each covered interval. Positive brake takes priority. With brake off, throttle at 0% counts as coasting and 100% counts as full throttle. Partial throttle is outside these three categories. The last sample has no implied duration.
 - `up_transitions` and `down_transitions` count observed changes between positive gears on covered intervals. A jump from second to fourth counts as one upward transition. The samples cannot tell how many shifts occurred in between.
+
+## Motion estimates
+
+`braking_distance_m` sums the same trapezoidal distance only when the preceding brake reading is positive. This estimates travel with brake input, including any intervals where speed increases. It cannot measure stopping distance. The two synthetic laps both show 27.5 seconds under braking, yet cover about 1,415 m and 1,440 m during those intervals.
+
+`min_accel_mps2` and `max_accel_mps2` are the smallest and largest signed changes in speed divided by elapsed seconds after converting km/h to m/s. They use intervals from 0.01 to 1 second inclusive. The lower bound limits amplification of timing noise. Both values are null when no such pair exists. These finite differences include sensor noise and do not measure lateral acceleration.
