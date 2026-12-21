@@ -7,10 +7,10 @@ from decimal import Decimal, ROUND_HALF_UP
 from hashlib import sha256
 import io
 import json
-import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from .context import review, stint_index, weather_index
 from .telemetry import FIELDS, read_samples
 
 
@@ -70,18 +70,15 @@ def timings(rows):
 
 def channel_values(row):
     values = [row.get(name) for name in ("speed", "throttle", "brake", "n_gear")]
-    if None in values:
-        return None
-    if any(type(v) not in (int, float) or not math.isfinite(v) for v in values):
-        raise ValueError("expected numeric telemetry channels")
-    speed, throttle, brake, gear = values
-    if not (0 <= speed <= 2000 and 0 <= throttle <= 100 and brake in (0, 100)
-            and type(gear) is int and 0 <= gear <= 8):
-        raise ValueError("check km/h, throttle percentage, binary brake (0/100) and gear")
-    return values
+    for value, limit in zip(values, (2000, 100, 100, 8)):
+        if value is not None and (type(value) not in (int, float) or not 0 <= value <= limit):
+            raise ValueError("check km/h, throttle percentage, brake and gear")
+    if values[2] not in (None, 0, 100) or (values[3] is not None and type(values[3]) is not int):
+        raise ValueError("expected binary brake (0/100) and integer gear")
+    return None if None in values else values
 
 
-def telemetry(rows, boundaries):
+def telemetry(rows, boundaries, *, include_samples=False):
     starts = [b[0] for b in boundaries]
     stream = io.StringIO(newline="")
     writer = csv.writer(stream, lineterminator="\n")
@@ -90,10 +87,10 @@ def telemetry(rows, boundaries):
     previous = None
     for row in rows:
         values = channel_values(row)
-        if row.get("date") is None or values is None:
+        when = timestamp(row["date"]) if row.get("date") is not None else None
+        if when is None or values is None:
             counts["missing"] += 1
             continue
-        when = timestamp(row["date"])
         if previous is not None and when <= previous:
             raise ValueError("car_data dates must increase")
         previous = when
@@ -111,16 +108,17 @@ def telemetry(rows, boundaries):
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / "validate.csv"
         path.write_bytes(data)
-        read_samples(path)
-    return data, counts
+        samples = read_samples(path)
+    return (data, counts, samples) if include_samples else (data, counts)
 
 
-def convert(laps, session, driver, output, car=None):
+def convert(laps, session, driver, output, car=None, *, stints=None, weather=None):
     positive_id(session)
     positive_id(driver)
     raw = Path(laps).read_bytes()
     digest = sha256(raw).hexdigest()
-    times, boundaries, incomplete = timings(records(raw, session, driver))
+    rows = list(records(raw, session, driver))
+    times, boundaries, incomplete = timings(rows)
     source = f"openf1:{session}:{driver}:{digest}"
     batch = dict(sessionId=f"openf1-{session}-{driver}", source=source, laps=times)
     query = f"?session_key={session}&driver_number={driver}"
@@ -131,20 +129,41 @@ def convert(laps, session, driver, output, car=None):
                     missing_start=[t["lapNumber"] for t in times
                                    if t["lapNumber"] not in {b[1] for b in boundaries}],
                     timing="Reported lap_duration in seconds, rounded half up to ms.")
+
+    def read_export(name, path, params):
+        raw = Path(path).read_bytes()
+        manifest["input_sha256"][name] = sha256(raw).hexdigest()
+        manifest["base_queries"].append("https://api.openf1.org/v1/" + name + params)
+        return raw
+
+    tyres = conditions = samples = None
+    if stints is not None:
+        tyres = stint_index(records(read_export("stints", stints, query), session, driver))
+    if weather is not None:
+        observations = json.loads(read_export("weather", weather, f"?session_key={session}"))
+        if not isinstance(observations, list):
+            raise ValueError("expected a weather array")
+        conditions = weather_index(observations, session, timestamp)
     if car is not None:
-        raw = Path(car).read_bytes()
-        data, counts = telemetry(records(raw, session, driver), boundaries)
-        manifest["input_sha256"]["car_data"] = sha256(raw).hexdigest()
-        manifest["base_queries"].append("https://api.openf1.org/v1/car_data" + query)
+        raw = read_export("car_data", car, query)
+        data, counts, samples = telemetry(records(raw, session, driver), boundaries, include_samples=True)
         manifest.update(samples=counts, elapsed_zero_utc=boundaries[0][0].isoformat(),
                         units="s, km/h, throttle %, brake switch 0/100, gear",
                         alignment="Approximate start inclusive, duration or next start exclusive.")
+    report = review(rows, times, boundaries, tyres, conditions, samples)
+
+    def encode(value):
+        return (json.dumps(value, indent=2, allow_nan=False) + "\n").encode()
+
+    outputs = {"batch.json": encode(batch), "review.json": encode(report)}
+    if car is not None:
+        outputs["session.csv"] = data
+    manifest["output_sha256"] = {name: sha256(blob).hexdigest() for name, blob in outputs.items()}
+    outputs["manifest.json"] = encode(manifest)
     output = Path(output)
     output.mkdir(parents=True, exist_ok=False)
-    if car is not None:
-        (output / "session.csv").write_bytes(data)
-    for name, value in (("batch", batch), ("manifest", manifest)):
-        (output / (name + ".json")).write_text(json.dumps(value, indent=2) + "\n", encoding="utf8")
+    for name, blob in outputs.items():
+        (output / name).write_bytes(blob)
     return manifest
 
 
@@ -155,6 +174,8 @@ if __name__ == "__main__":
     parser.add_argument("driver", type=int)
     parser.add_argument("output", type=Path)
     parser.add_argument("--car", type=Path)
+    parser.add_argument("--stints", type=Path, help="single-driver historical stints JSON")
+    parser.add_argument("--weather", type=Path, help="session weather JSON")
     args = parser.parse_args()
     try:
         print(json.dumps(convert(**vars(args)), indent=2))

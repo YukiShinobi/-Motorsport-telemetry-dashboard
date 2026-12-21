@@ -32,9 +32,9 @@ The example spans five seconds but covers two. The estimate is 20 m, with one mi
 
 ## Input contract and verification
 
-Use the exact dashboard header and numeric ranges. The reader accepts plain decimal or scientific notation, optional quotes around individual numbers, and LF or CRLF line endings. It targets the canonical single-line numeric export. General CSV features such as multiline values, alternate separators and a byte order mark are outside its scope.
+Use the exact dashboard header and numeric ranges. The reader accepts plain decimal or scientific notation, optional quotes around individual numbers, and LF or CRLF line endings. It targets the canonical single-line numeric export. General CSV features such as multiline values and alternate separators are outside its scope.
 
-Both readers report ten shared fields. The first six are lap number, sample count, sample span, minimum, maximum and sample mean speed. The checks compare these against Python using relative tolerance 1e-10 and absolute tolerance 1e-9. The remaining fields are covered seconds, excluded gaps, estimated distance in metres and time-weighted speed in km/h. The last divides integrated distance by covered time and converts back to km/h. A lap with no covered interval returns null for that mean. Hand-calculated cases check the distance estimates, including irregular sampling. Invalid input produces an error on stderr and no partial JSON.
+Both readers share the following core fields. The first six are lap number, sample count, sample span, minimum, maximum and sample mean speed. The checks compare these against Python using relative tolerance 1e-10 and absolute tolerance 1e-9. The other core fields are covered seconds, excluded gaps, estimated distance in metres and time-weighted speed in km/h. The last divides integrated distance by covered time and converts back to km/h. A lap with no covered interval returns null for that mean. Hand-calculated cases check the distance estimates, including irregular sampling. Invalid input produces an error on stderr and no partial JSON.
 
 ## Historical benchmark before the coverage update · 20 December 2026
 
@@ -46,3 +46,11 @@ Both readers report ten shared fields. The first six are lap number, sample coun
 | Python | 453.69, 403.12, 391.18, 405.41, 434.83, 415.18, 394.21 | 405.41 |
 
 These timings compare two implementations on one input. Python uses a general CSV reader and stores all rows for later plotting. C++ uses a narrower numeric parser and retains only per-lap aggregates. The benchmark measures the batch tools, leaving browser rendering and network latency out of scope.
+
+## Driver inputs and continuity
+
+Both tools accept a UTF-8 byte order mark. Use ASCII decimal digits without underscore separators. The parity suite checks every output field.
+
+- `longest_run_s` is the longest continuous duration within the lap. A gap over one second breaks the run.
+- `braking_s`, `coasting_s` and `full_throttle_s` hold the earlier reading over each covered interval. Positive brake takes priority. With brake off, throttle at 0% counts as coasting and 100% counts as full throttle. Partial throttle is outside these three categories. The last sample has no implied duration.
+- `up_transitions` and `down_transitions` count observed changes between positive gears on covered intervals. A jump from second to fourth counts as one upward transition. The samples cannot tell how many shifts occurred in between.
