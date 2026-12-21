@@ -66,3 +66,30 @@ For telemetry, also save the [same session and driver's car data](https://api.op
 Switch **Speed matching** to **Estimate across ≤ 1 s** to interpolate speed between bracketing samples. No extrapolation or interpolation across longer gaps occurs. Export comparison CSV for one row per primary sample, including rows beyond the on-screen table. The delta is primary minus comparison in km/h. The method column flags exact, estimated or missing values. Blank deltas are unknown.
 
 The C++ and Python summaries use the same within-lap trapezoid rule. Time mean weights observations by covered time, so dense bursts have less influence than in the sample mean. With no usable interval it is undefined (null in JSON, dash in the dashboard). See the [worked example](cpp/README.md).
+
+## Review historical lap quality
+
+Supply optional [OpenF1](https://openf1.org/docs/) stints for the same driver and weather for the same session. Use permitted local exports as above. For example, save the responses for `stints?session_key=9161&driver_number=63` and `weather?session_key=9161` from the historical API. Either file may be omitted. Use a new folder each time.
+
+    python -m motorsport.openf1 local-data/laps.json 9161 63 local-data/run --car local-data/car.json --stints local-data/stints.json --weather local-data/weather.json
+    python -m motorsport.verify local-data/run
+
+Read **review.json** before comparing laps. Verification checks the exact bytes of the batch, review and any CSV against the saved manifest. This detects accidental edits. It assumes the manifest itself is trusted. Keep it with the input files and their filters.
+
+| Field | How to interpret it |
+| --- | --- |
+| `tyre` | Inclusive stint boundaries. Estimated age at lap start adds completed laps to the reported starting age. Missing ages stay null. Overlapping stints fail validation. |
+| `weather` | Most recent observation at or before the approximate lap start, at most 120 s old. Rainfall 0 or 1 indicates absence or presence of rain at observation time. Track temperature uses °C with a sanity range of −80 to 100. |
+| `sectors` | Sector sum minus reported lap duration, in ms. A residual beyond ±2 ms flags a mismatch. Missing sectors never become zero. |
+| `trace` | With car data, separates covered seconds, internal gaps over 1 s and margins to reported boundaries. A lap without samples has unknown margins. A clipped lap can have a large trailing margin. |
+| `pace` | With both context files, median reported time in ms and contributing laps per compound and rain flag. See each lap's `pace_exclusions` for unknowns, out laps and timing issues. |
+
+The 120 s and 2 ms limits are analysis assumptions. The group comparison requires a known compound and rainfall, an explicit false pit-out flag and matching sectors. It still includes potential in laps, traffic and neutralisations. Changing track conditions and tyre age can affect the median. The API batch retains **all** timed laps.
+
+## Inspect driver inputs
+
+Select **Braking runs** to jump to the first positive brake reading in each run. A gap over one second starts a new run. The cursor shows inputs from both laps at exact matches only, even with speed estimates enabled. Both traces represent the same car in the example.
+
+The comparison reports exact, estimated and missing sample counts. In estimation mode the time-weighted speed difference uses only intervals where both traces have support. Each speed curve is linear between samples at most one second apart. The calculation splits at every timestamp on either trace and weights by shared seconds. A blank interval contributes nothing. This compares speeds at equal relative time, without assuming equal track position.
+
+The summary cards and gear transitions above the table use the same rules as the [C++ engine](cpp/README.md#driver-inputs-and-continuity).

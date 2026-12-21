@@ -22,6 +22,8 @@ def compare(path):
     if len(data) != len(expected):
         raise AssertionError("lap count differs")
     for actual, ref in zip(data, expected):
+        if actual.keys() != ref.keys():
+            raise AssertionError((actual.keys(), ref.keys()))
         for key, value in ref.items():
             if value is None and actual[key] is None:
                 continue
@@ -69,6 +71,29 @@ class EngineTests(unittest.TestCase):
     def test_lap_boundary(self):
         rows = self.run_csv("1,0,36,10,0,2\n2,0.5,36,10,0,2\n")
         self.assertEqual([row["estimated_distance_m"] for row in rows], [0, 0])
+
+    def test_pedal_time_and_continuity(self):
+        a, b = self.run_csv("1,0,110,100,0,2\n1,.5,120,100,100,3\n1,.75,95,0,0,3\n"
+                            "1,1.75,90,0,100,2\n1,4,30,100,0,1\n1,5,35,0,0,1\n2,5.5,60,0,0,4\n")
+        self.assertEqual((a["full_throttle_s"], a["braking_s"], a["coasting_s"]), (1.5, .25, 1))
+        self.assertEqual(a["longest_run_s"], 1.75)
+        self.assertEqual(b["longest_run_s"], 0)
+        self.assertEqual(b["coasting_s"], 0)
+
+    def test_transitions_skip_neutral_gaps_and_lap_changes(self):
+        a, b = self.run_csv("1,0,80,0,0,2\n1,1,90,0,0,4\n1,2,70,0,0,3\n1,3,0,0,0,0\n"
+                            "1,4,10,0,0,1\n1,6,90,0,0,3\n2,6.1,90,0,0,4\n")
+        self.assertEqual((a["up_transitions"], a["down_transitions"]), (1, 1))
+        self.assertEqual(b["up_transitions"], 0)
+
+    def test_bom_and_ambiguous_numeric_formats(self):
+        self.path.write_text("\ufeff" + HEADER + "1,0,36,10,0,1\n", encoding="utf8")
+        self.assertEqual(compare(self.path)[0]["samples"], 1)
+        for number in ("1_0", "１２"):
+            self.path.write_text(HEADER + f"1,0,{number},10,0,1\n", encoding="utf8")
+            with self.assertRaises(ValueError):
+                read_samples(self.path)
+            self.assertNotEqual(subprocess.run([PROGRAM, self.path], capture_output=True).returncode, 0)
 
     def test_generated(self):
         rng = random.Random(42)
