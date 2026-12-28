@@ -1,0 +1,18 @@
+name: Telemetry replay contract
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: YukiShinobi/Live-telemetry-system
+          ref: b12b3c4cdac4212894ef40b85a14eae5e48d1684
+          path: replay-checkout
+          persist-credentials: false
+      - run: g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic -Werror cpp/telemetry.cpp -o /tmp/telemetry
+      - run: python3 integration/check_replay.py replay-checkout /tmp/telemetry
