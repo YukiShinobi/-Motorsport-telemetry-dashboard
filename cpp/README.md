@@ -1,3 +1,5 @@
+> **Verification and review:** The checked-in benchmark compares process startup, parsing and aggregation: 12.77 ms C++ versus 405.41 ms Python medians on the 100,000-row synthetic workload below. [Round-trip review #4](https://github.com/YukiShinobi/-Motorsport-telemetry-dashboard/pull/4) additionally compares both engines using downloaded replay rows; its original head passed nine C++ parity tests and CI. Reviews [#2](https://github.com/YukiShinobi/-Motorsport-telemetry-dashboard/pull/2) and [#3](https://github.com/YukiShinobi/-Motorsport-telemetry-dashboard/pull/3) extend the parity metrics separately.
+
 # C++ telemetry engine
 
 **How far did the car travel while the sensors were reporting?** A speed reading such as 36 km/h tells you the car was moving at 10 m/s at that instant. If the next reading is three seconds late, assuming constant speed across the whole gap could be misleading.
