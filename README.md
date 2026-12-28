@@ -1,3 +1,5 @@
+> **Portfolio review — 28 December 2026:** Three open reviews cover different layers: #2 and its dependent #3 add historical context, coverage and distance/sector comparisons; independent #4 verifies importer → reconnectable replay → dashboard and C++ statistics using a synthetic capture. The round-trip fixture drops two invalid rows and both engines agree on 1.0 s and 12.5 m for lap 1. The public demo remains the existing published experience. Implementation review: [#4](https://github.com/YukiShinobi/-Motorsport-telemetry-dashboard/pull/4), [#3](https://github.com/YukiShinobi/-Motorsport-telemetry-dashboard/pull/3), [#2](https://github.com/YukiShinobi/-Motorsport-telemetry-dashboard/pull/2). GitHub Actions passed for the reviewed heads at the time of this documentation update. Review changes are not part of the default branch until integrated.
+
 # Motorsport telemetry dashboard
 
 [**Open the interactive demo ↗**](https://yuki-motorsport-lab.vercel.app/) · [Import historical laps](#historical-openf1-exports) · [C++ engine](cpp/) · [Demo source](showcase/)
