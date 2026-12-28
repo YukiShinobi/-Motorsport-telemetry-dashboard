@@ -1,3 +1,5 @@
+> **Demo scope:** [The public motorsport demo](https://yuki-motorsport-lab.vercel.app/) is the published showcase. Local checkout and browser checks are the reproducible way to inspect source changes; new capabilities on open engineering PRs have not been published by this documentation update.
+
 # Public demonstration
 
 Serve the dashboard repository root locally with `python -m http.server 8000 --bind 127.0.0.1`. Open [the demo](http://127.0.0.1:8000/showcase/). The main Python dashboard and this static demo are independent.
