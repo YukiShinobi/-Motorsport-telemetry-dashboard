@@ -33,7 +33,8 @@ double number(std::string_view token) {
 
 struct Sample {
     int lap;
-    double time, speed;
+    double time, speed, throttle, brake;
+    int gear;
 };
 
 Sample parse(std::string_view row) {
@@ -52,14 +53,18 @@ Sample parse(std::string_view row) {
     if (throttle < 0 || throttle > 100 || brake < 0 || brake > 100)
         throw std::runtime_error("invalid pedal reading");
     if (gear < 0 || gear > 8 || std::trunc(gear) != gear) throw std::runtime_error("invalid gear");
-    return {static_cast<int>(lap), time, speed};
+    return {static_cast<int>(lap), time, speed, throttle, brake, static_cast<int>(gear)};
 }
 
 struct Lap {
     int id;
     std::uint64_t count = 0, gaps = 0;
     double first, last, low, high;
-    double sum = 0, distance_m = 0, covered_s = 0, previous_speed = 0;
+    double sum = 0, distance_m = 0, covered_s = 0;
+
+    Sample previous{};
+    double run = 0, longest = 0, braking = 0, coasting = 0, full = 0;
+    std::uint64_t up = 0, down = 0;
 
     explicit Lap(Sample s) : id(s.lap), first(s.time), last(s.time), low(s.speed), high(s.speed) {}
 
@@ -69,13 +74,23 @@ struct Lap {
             const double dt = s.time - last;
             if (dt <= max_interval_s) {
                 covered_s += dt;
-                distance_m += (previous_speed + s.speed) * 0.5 * dt / 3.6;
+                run += dt;
+                longest = std::max(longest, run);
+                if (previous.brake > 0) braking += dt;
+                else if (previous.throttle == 0) coasting += dt;
+                else if (previous.throttle == 100) full += dt;
+                if (previous.gear && s.gear) {
+                    up += s.gear > previous.gear;
+                    down += s.gear < previous.gear;
+                }
+                distance_m += (previous.speed + s.speed) * 0.5 * dt / 3.6;
             } else {
+                run = 0;
                 ++gaps;
             }
         }
         last = s.time;
-        previous_speed = s.speed;
+        previous = s;
         low = std::min(low, s.speed);
         high = std::max(high, s.speed);
         sum += s.speed;
@@ -89,6 +104,10 @@ struct Lap {
             << R"(,"sample_mean_speed_kph":)" << sum / count
             << R"(,"covered_s":)" << covered_s << R"(,"excluded_gaps":)" << gaps
             << R"(,"estimated_distance_m":)" << distance_m
+            << R"(,"longest_run_s":)" << longest
+            << R"(,"braking_s":)" << braking << R"(,"coasting_s":)" << coasting
+            << R"(,"full_throttle_s":)" << full
+            << R"(,"up_transitions":)" << up << R"(,"down_transitions":)" << down
             << R"(,"time_mean_speed_kph":)";
         if (covered_s > 0) out << distance_m * 3.6 / covered_s;
         else out << "null";
@@ -114,6 +133,7 @@ int main(int argc, char** argv) {
             ++row;
             if (!line.empty() && line.back() == '\r') line.pop_back();
             if (row == 1) {
+                if (line.compare(0, 3, "\xEF\xBB\xBF") == 0) line.erase(0, 3);
                 if (line != header) throw std::runtime_error("unexpected header");
                 continue;
             }
