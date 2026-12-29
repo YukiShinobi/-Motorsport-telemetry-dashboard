@@ -68,3 +68,7 @@ For telemetry, also save the [same session and driver's car data](https://api.op
 Switch **Speed matching** to **Estimate across ≤ 1 s** to interpolate speed between bracketing samples. No extrapolation or interpolation across longer gaps occurs. Export comparison CSV for one row per primary sample, including rows beyond the on-screen table. The delta is primary minus comparison in km/h. The method column flags exact, estimated or missing values. Blank deltas are unknown.
 
 The C++ and Python summaries use the same within-lap trapezoid rule. Time mean weights observations by covered time, so dense bursts have less influence than in the sample mean. With no usable interval it is undefined (null in JSON, dash in the dashboard). See the [worked example](cpp/README.md).
+
+### Review helpers
+
+`motorsport.quality.audit(samples)` reports lap density and long same-lap gaps. `motorsport.events.braking_zones` and `gear_shifts` extract reviewable driving events. `motorsport.compare_report.compare` compares summary rows and flags incomplete coverage. `motorsport.provenance.audit_manifest` verifies required source/rights fields and SHA-256 input digests before a result is shared.
