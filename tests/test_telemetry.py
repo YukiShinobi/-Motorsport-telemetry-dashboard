@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from motorsport.telemetry import read_samples, summarize, FIELDS
+from motorsport.telemetry import read_samples, summarize, gap_report, FIELDS
 
 class TelemetryTests(unittest.TestCase):
     def read(self, body):
@@ -65,4 +65,17 @@ class TelemetryTests(unittest.TestCase):
             path = Path(directory) / 'bad.csv'
             path.write_text('speed,lap\n100,1\n')
             with self.assertRaises(ValueError): read_samples(path)
+
+    def test_gap_report_preserves_boundaries_and_duration(self):
+        rows = self.read('1,0,80,50,0,3\n1,0.5,120,50,0,3\n2,3,95,50,0,3\n')
+        report = gap_report(rows)
+        self.assertEqual(report['count'], 1)
+        self.assertEqual(report['gaps'][0]['from_lap'], 1)
+        self.assertEqual(report['gaps'][0]['to_lap'], 2)
+        self.assertAlmostEqual(report['total_missing_s'], 2.5)
+
+    def test_gap_report_threshold_and_validation(self):
+        rows = self.read('1,0,80,50,0,3\n1,1.2,120,50,0,3\n')
+        self.assertEqual(gap_report(rows, 1.2)['count'], 0)
+        with self.assertRaises(ValueError): gap_report(rows, 0)
 

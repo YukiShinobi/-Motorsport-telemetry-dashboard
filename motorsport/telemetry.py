@@ -57,6 +57,22 @@ def coverage(rows):
     return dict(covered_s=covered, estimated_distance_m=distance, excluded_gaps=excluded,
                 time_mean_speed_kph=distance * 3.6 / covered if covered else None)
 
+def gap_report(rows, threshold_s=1.0):
+    """Return exact recording gaps without hiding their lap boundaries."""
+    if not rows or isinstance(threshold_s, bool) or not isinstance(threshold_s, (int, float)):
+        raise ValueError("rows and a numeric threshold are required")
+    if not math.isfinite(threshold_s) or threshold_s <= 0:
+        raise ValueError("threshold_s must be finite and positive")
+    gaps = []
+    for left, right in zip(rows, rows[1:]):
+        delta = right["elapsed_s"] - left["elapsed_s"]
+        if delta > threshold_s:
+            gaps.append({"from_lap": left["lap"], "to_lap": right["lap"],
+                         "from_s": left["elapsed_s"], "to_s": right["elapsed_s"],
+                         "duration_s": delta})
+    return {"threshold_s": threshold_s, "count": len(gaps),
+            "total_missing_s": sum(g["duration_s"] for g in gaps), "gaps": gaps}
+
 
 def summarize(samples):
     groups = defaultdict(list)
