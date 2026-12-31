@@ -1,5 +1,5 @@
 import unittest
-from quality import audit
+from motorsport.quality import audit
 
 
 class QualityAuditTests(unittest.TestCase):
