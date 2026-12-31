@@ -34,12 +34,14 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(result['source'], 'synthetic')
         self.assertEqual(result['laps'][0]['min_speed_kph'], 91)
+        self.assertEqual(result['quality']['status'], 'clean')
 
     def test_valid_import_and_no_persistence(self):
         csv = b'lap,elapsed_s,speed_kph,throttle_pct,brake_pct,gear\n3,0,42,0,0,1\n'
         status, body = self.request('/api/import', csv, {'Content-Type': 'text/csv'})
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body)['laps'][0]['min_speed_kph'], 42)
+        self.assertEqual(json.loads(body)['quality']['sample_count'], 1)
         _, original = self.request('/api/telemetry')
         self.assertEqual(json.loads(original)['source'], 'synthetic')
         self.assertEqual(json.loads(original)['samples'][0]['lap'], 1)
