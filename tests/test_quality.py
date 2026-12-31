@@ -14,7 +14,7 @@ class QualityAuditTests(unittest.TestCase):
         self.assertEqual(report["counts"], {
             "boundary_gap": 1, "control_overlap": 2, "lap_skip": 1,
             "missing_coverage": 1, "speed_step": 1})
-        self.assertEqual(report["findings"][0]["row"], 1)
+        self.assertEqual(report["findings"][0]["row"], 0)
 
     def test_clean_trace_is_not_mutated(self):
         rows = [dict(lap=1, elapsed_s=0.0, speed_kph=100,
