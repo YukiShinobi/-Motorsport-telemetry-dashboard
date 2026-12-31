@@ -68,3 +68,9 @@ For telemetry, also save the [same session and driver's car data](https://api.op
 Switch **Speed matching** to **Estimate across ≤ 1 s** to interpolate speed between bracketing samples. No extrapolation or interpolation across longer gaps occurs. Export comparison CSV for one row per primary sample, including rows beyond the on-screen table. The delta is primary minus comparison in km/h. The method column flags exact, estimated or missing values. Blank deltas are unknown.
 
 The C++ and Python summaries use the same within-lap trapezoid rule. Time mean weights observations by covered time, so dense bursts have less influence than in the sample mean. With no usable interval it is undefined (null in JSON, dash in the dashboard). See the [worked example](cpp/README.md).
+
+### Quality audit
+
+The dashboard payload now includes a read-only `quality` report. It flags missing coverage, abrupt speed steps, lap-number skips, boundary gaps and simultaneous throttle/brake input without changing source samples. Thresholds are returned in `quality.assumptions`; the findings are deliberately conservative and should be reviewed against the recording's sensor rate.
+
+Run `python3 -m unittest discover -s tests -v` to exercise the API and audit contract.
