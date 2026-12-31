@@ -5,6 +5,7 @@ import tempfile
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .telemetry import read_samples, summarize
+from .quality import audit
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
@@ -12,7 +13,8 @@ MAX_UPLOAD = 2 * 1024 * 1024
 
 def payload(path, source):
     samples = read_samples(path)
-    return {"source": source, "samples": samples, "laps": summarize(samples)}
+    return {"source": source, "samples": samples, "laps": summarize(samples),
+            "quality": audit(samples)}
 
 class Handler(BaseHTTPRequestHandler):
     def send(self, status, body, content_type="application/json"):
